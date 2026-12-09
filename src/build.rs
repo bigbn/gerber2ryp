@@ -6,6 +6,7 @@ use crate::project::{
     contour_step, document, engrave_step, geometry_value, layer, source_asset, stock_asset,
     stock_item, workpiece, UidGenerator,
 };
+use crate::drill::{load_drill_holes, DrillHole};
 use crate::svg::{inverted_svg, recolor_svg, SvgDocument};
 use crate::{LayerKind, Matrix3, Result, DOTS_PER_MM};
 use serde_json::Value;
@@ -175,6 +176,7 @@ pub fn build_project_from_inputs(
     inputs: Vec<LayerInput>,
     output: &Path,
     options: &BuildOptions,
+    holes: Vec<DrillHole>,
 ) -> Result<BuildSummary> {
     validate(options)?;
     let parent = output
@@ -202,7 +204,7 @@ pub fn build_project_from_inputs(
             input.document.viewbox
         };
         let svg = if input.kind.is_copper() {
-            inverted_svg(&input.document, input.kind, norm, board).into_bytes()
+            inverted_svg(&input.document, input.kind, norm, board, &holes).into_bytes()
         } else {
             // pcb2gcode colours paths per net; normalize the outline to black.
             recolor_svg(&input.document.original, "#000000", "#000000").into_bytes()
@@ -325,6 +327,15 @@ pub fn build_project(
 ) -> Result<BuildSummary> {
     validate(options)?;
     let board = board_from_gerber(&find_edge_cuts(gerber_dir)?)?;
+    // Load drill holes; missing file is a warning, not an error.
+    let holes: Vec<DrillHole> = match load_drill_holes(gerber_dir) {
+        Ok(Some(h)) => h,
+        Ok(None) => Vec::new(),
+        Err(e) => {
+            eprintln!("warning: could not load drill file: {e}");
+            Vec::new()
+        }
+    };
     let binary = find_binary(options.pcb2gcode.as_deref())?;
     let temp = TempDir::new("gerber2ryp")?;
 
@@ -352,5 +363,5 @@ pub fn build_project(
         .into());
     }
 
-    build_project_from_inputs(board, inputs, output, options)
+    build_project_from_inputs(board, inputs, output, options, holes)
 }

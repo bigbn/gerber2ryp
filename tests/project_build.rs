@@ -7,6 +7,7 @@ use gerber2ryp::{
     build_project_from_inputs, normalization_matrix, Board, BuildOptions, LayerInput, LayerKind,
     DOTS_PER_MM,
 };
+use gerber2ryp::drill::DrillHole;
 use serde_json::Value;
 use std::fs::File;
 use std::io::Read;
@@ -40,7 +41,7 @@ fn build(output: &Path) -> Value {
         LayerInput::parse(LayerKind::Back, BACK_SVG, BACK_NGC, None).unwrap(),
         LayerInput::parse(LayerKind::Outline, OUTLINE_SVG, "", None).unwrap(),
     ];
-    build_project_from_inputs(board(), inputs, output, &options).unwrap();
+    build_project_from_inputs(board(), inputs, output, &options, Vec::<DrillHole>::new()).unwrap();
 
     let file = File::open(output).unwrap();
     let mut archive = ZipArchive::new(file).unwrap();

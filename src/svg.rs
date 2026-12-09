@@ -24,6 +24,117 @@ pub struct SvgPath {
     pub commands: Vec<PathCommand>,
 }
 
+impl SvgPath {
+    /// Return the bounding-box of this path.
+    pub fn bbox(&self) -> Option<(f64, f64, f64, f64)> {
+        let mut x0 = f64::INFINITY;
+        let mut y0 = f64::INFINITY;
+        let mut x1 = f64::NEG_INFINITY;
+        let mut y1 = f64::NEG_INFINITY;
+        for cmd in &self.commands {
+            if let PathCommand::Move(x, y) | PathCommand::Line(x, y) = cmd {
+                x0 = x0.min(*x);
+                y0 = y0.min(*y);
+                x1 = x1.max(*x);
+                y1 = y1.max(*y);
+            }
+        }
+        if x0.is_infinite() {
+            None
+        } else {
+            Some((x0, y0, x1, y1))
+        }
+    }
+
+    /// Test whether `point` is inside this closed path using the
+    /// ray-casting algorithm (even-odd rule).
+    ///
+    /// Requires the path to have a `Move` followed by at least one `Line`
+    /// and a `Close` (i.e. a closed polygon).  Arcs and other shapes are
+    /// not supported.
+    pub fn contains_point(&self, px: f64, py: f64) -> bool {
+        let Some((x0, y0, x1, y1)) = self.bbox() else {
+            return false;
+        };
+        if px < x0 || px > x1 || py < y0 || py > y1 {
+            return false;
+        }
+        // Ray-casting: count edge crossings of a horizontal ray to the right.
+        let mut crossings = 0i32;
+        let mut prev = (0.0_f64, 0.0_f64);
+        let mut moved = false;
+        for cmd in &self.commands {
+            match cmd {
+                PathCommand::Move(x, y) => {
+                    if !moved {
+                        prev = (*x, *y);
+                        moved = true;
+                    }
+                }
+                PathCommand::Line(x, y) => {
+                    let (x0, y0) = prev;
+                    let (x1, y1) = (*x, *y);
+                    if (y0 >= py) != (y1 >= py) {
+                        let x_intersect = x0 + (py - y0) / (y1 - y0) * (x1 - x0);
+                        if x_intersect > px {
+                            crossings += 1;
+                        }
+                    }
+                    prev = (x1, y1);
+                }
+                PathCommand::Close => {
+                    // nothing extra
+                }
+            }
+        }
+        crossings % 2 == 1
+    }
+
+    /// Create a compound path that represents this path **minus** a circular
+    /// hole at `(cx, cy)` with radius `r`. The result is a donut shape
+    /// (outer ring + inner ring) encoded as a single `path d` string.
+    ///
+    /// Returns `None` if the path is not a closed polygon (no Move + Lines + Close).
+    pub fn minus_hole(&self, cx: f64, cy: f64, r: f64, segments: usize) -> Option<String> {
+        if self.commands.len() < 3 {
+            return None;
+        }
+        // Build outer ring (original path)
+        let mut d = String::new();
+        let mut first = true;
+        for cmd in &self.commands {
+            match cmd {
+                PathCommand::Move(x, y) => {
+                    if first {
+                        d.push('M');
+                        first = false;
+                    }
+                    d.push_str(&format!("{:.6}{:.6}", x, y));
+                }
+                PathCommand::Line(x, y) => {
+                    d.push_str(&format!("{:.6}{:.6}", x, y));
+                }
+                PathCommand::Close => {
+                    d.push('Z');
+                }
+            }
+        }
+        // Inner ring (hole): clockwise, so fill-rule evenodd subtracts it.
+        // Start at top of circle, go clockwise.
+        let n = segments.max(4);
+        let angle_step = 2.0 * std::f64::consts::PI / n as f64;
+        d.push_str(&format!("M{:.6}{:.6}", cx, cy - r));
+        for i in 0..n {
+            let a = angle_step * i as f64;
+            let x = cx + r * a.sin();
+            let y = cy - r * a.cos();
+            d.push_str(&format!("{:.6}{:.6}", x, y));
+        }
+        d.push('Z');
+        Some(d)
+    }
+}
+
 /// A parsed pcb2gcode SVG.
 #[derive(Clone, Debug)]
 pub struct SvgDocument {
@@ -246,16 +357,32 @@ pub fn parse_path_data(data: &str) -> Result<Vec<PathCommand>> {
 }
 
 /// Build the inverted full-board paint mask used by Rayforge's raster step.
+///
+/// `holes` are drill holes that are **subtracted** from copper polygons
+/// (donut shapes).  Where a copper pad contains a hole, the path becomes
+/// a compound path (outer ring + inner ring) so the raster engine sees a
+/// real cutout rather than an overlaid shape.
 #[must_use]
 pub fn inverted_svg(
     document: &SvgDocument,
     layer: LayerKind,
     norm: Matrix3,
     board: Board,
+    holes: &[crate::drill::DrillHole],
 ) -> String {
     let mut body = String::new();
+    let mut first_group = true;
     for group in &document.groups {
-        body.push_str(&recolor_svg(group, "#ffffff", "none"));
+        // Recolor group, but replace copper paths that contain a drill hole
+        // with compound (donut) paths so the hole is a real cutout.
+        let group = recolor_svg(group, "#ffffff", "none");
+        let group = replace_holes(&group, holes);
+        if first_group {
+            first_group = false;
+        } else {
+            body.push('\n');
+        }
+        body.push_str(&group);
         body.push('\n');
     }
 
@@ -286,6 +413,111 @@ pub fn inverted_svg(
          {body}\n</svg>\n"
     )
 }
+
+/// Recolor and subtract drill holes from copper paths inside an SVG group.
+///
+/// For each `<path>` whose bounding box overlaps a drill hole and that contains
+/// the hole center, the path is replaced with a compound (donut) path where
+/// the hole is subtracted.  This produces a real cutout in the raster mask.
+fn replace_holes(svg: &str, holes: &[crate::drill::DrillHole]) -> String {
+    let mut out = String::new();
+    let mut cursor = 0;
+    let raw = svg.as_bytes();
+    while let Some(pos) = raw[cursor..].iter().position(|&b| b == b'<') {
+        let start = cursor + pos;
+        let tag_end = raw[start..].iter().position(|&b| b == b'>').map(|o| start + o + 1);
+        let tag_end = match tag_end {
+            Some(t) => t,
+            None => break,
+        };
+        let tag = &svg[start..tag_end];
+        if tag.starts_with("<path") {
+            if let Some(path_data) = attribute(tag, "d") {
+                if let Ok(commands) = parse_path_data(&path_data) {
+                    let path = SvgPath { data: path_data.clone(), commands };
+                    if let Some(new_d) = path_for_holes(&path, holes) {
+                        let new_tag = tag
+                            .replace(&format!("d=\"{path_data}\""), &format!("d=\"{new_d}\""));
+                        out.push_str(&new_tag);
+                        out.push('>');
+                        cursor = tag_end;
+                        continue;
+                    }
+                }
+            }
+        }
+        out.push_str(&svg[start..tag_end]);
+        cursor = tag_end;
+    }
+    if cursor < raw.len() {
+        out.push_str(&svg[cursor..]);
+    }
+    out
+}
+
+/// Given a path and a list of drill holes, return a modified `d` attribute
+/// that subtracts the overlapping holes (returns None if nothing changed).
+fn path_for_holes(path: &SvgPath, holes: &[crate::drill::DrillHole]) -> Option<String> {
+    let Some((x0, y0, x1, y1)) = path.bbox() else {
+        return None;
+    };
+    let mut any_hole = false;
+    for hole in holes {
+        let hx = hole.x_mm * crate::DOTS_PER_MM;
+        let hy = hole.y_mm * crate::DOTS_PER_MM;
+        let hr = hole.diameter_mm / 2.0 * crate::DOTS_PER_MM;
+        if hx + hr < x0 || hx - hr > x1 || hy + hr < y0 || hy - hr > y1 {
+            continue;
+        }
+        if path.contains_point(hx, hy) {
+            any_hole = true;
+            break;
+        }
+    }
+    if !any_hole {
+        return None;
+    }
+    let segments = 32;
+    let mut d = String::new();
+    let mut first = true;
+    for cmd in &path.commands {
+        match cmd {
+            PathCommand::Move(x, y) => {
+                if first {
+                    d.push('M');
+                    first = false;
+                }
+                d.push_str(&format!("{:.6}{:.6}", x, y));
+            }
+            PathCommand::Line(x, y) => {
+                d.push_str(&format!("{:.6}{:.6}", x, y));
+            }
+            PathCommand::Close => {
+                d.push('Z');
+            }
+        }
+    }
+    for hole in holes {
+        let cx = hole.x_mm * crate::DOTS_PER_MM;
+        let cy = hole.y_mm * crate::DOTS_PER_MM;
+        let r = hole.diameter_mm / 2.0 * crate::DOTS_PER_MM;
+        if !path.contains_point(cx, cy) {
+            continue;
+        }
+        let n = segments.max(4);
+        let angle_step = 2.0 * std::f64::consts::PI / n as f64;
+        d.push_str(&format!("M{:.6}{:.6}", cx, cy - r));
+        for i in 0..n {
+            let a = angle_step * i as f64;
+            let x = cx + r * a.sin();
+            let y = cy - r * a.cos();
+            d.push_str(&format!("{:.6}{:.6}", x, y));
+        }
+        d.push('Z');
+    }
+    Some(d)
+}
+
 
 fn fmt_num(value: f64) -> String {
     let value = if value.abs() < 1e-9 { 0.0 } else { value };

@@ -9,6 +9,7 @@
 //! Rayforge project structure, SVG masks and geometry are produced here.
 
 pub mod build;
+pub mod drill;
 pub mod gerber;
 pub mod pcb2gcode;
 pub mod project;
