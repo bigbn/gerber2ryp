@@ -37,6 +37,8 @@ jobs:
   publish:
     needs: check
     if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - name: Configure SHA-256 before checkout
