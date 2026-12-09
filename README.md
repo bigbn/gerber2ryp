@@ -1,5 +1,11 @@
 # gerber2ryp
 
+![Vibe Coded](https://shields.io)
+
+> **License:** GPL-2.0-only. See [LICENSE](LICENSE).
+
+Repository: <https://github.com/bigbn/gerber2ryp>
+
 Repository: <https://github.com/bigbn/gerber2ryp>
 
 Convert KiCad Gerbers directly into a [Rayforge](https://github.com/rayforge/rayforge)

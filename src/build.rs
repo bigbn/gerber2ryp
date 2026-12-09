@@ -1,4 +1,14 @@
 //! Project assembly: Gerbers → pcb2gcode → SVG masks → `.ryp` ZIP.
+//!
+//! This program is free software; you can redistribute it and/or modify
+//! it under the terms of the GNU General Public License as published by
+//! the Free Software Foundation; either version 2 of the License, or
+//! (at your option) any later version.
+//!
+//! This program is distributed in the hope that it will be useful,
+//! but WITHOUT ANY WARRANTY; without even the implied warranty of
+//! MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+//! GNU General Public License for more details.
 
 use crate::gerber::{board_from_gerber, find_edge_cuts, find_gerber, Board};
 use crate::pcb2gcode::{find_binary, first_gcode_point, run as run_pcb2gcode};
