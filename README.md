@@ -27,6 +27,12 @@ original filled polygons recoloured to white. The original `<path d="…">`
 data and `<g fill-rule="evenodd">` groups are reused verbatim, so holes in
 pads are not lost.
 
+## Result
+
+| KiCad (до) | Rayforge (после) |
+| --- | --- |
+| ![KiCad](kikad-sample.png) | ![Rayforge](rayforge-sample.png)
+
 ## Requirements
 
 - Rust 1.85 or newer (only for building from source).

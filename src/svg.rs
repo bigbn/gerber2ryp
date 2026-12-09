@@ -435,7 +435,10 @@ fn replace_holes(svg: &str, holes: &[crate::drill::DrillHole]) -> String {
     let raw = svg.as_bytes();
     while let Some(pos) = raw[cursor..].iter().position(|&b| b == b'<') {
         let start = cursor + pos;
-        let tag_end = raw[start..].iter().position(|&b| b == b'>').map(|o| start + o + 1);
+        let tag_end = raw[start..]
+            .iter()
+            .position(|&b| b == b'>')
+            .map(|o| start + o + 1);
         let tag_end = match tag_end {
             Some(t) => t,
             None => break,
@@ -444,10 +447,13 @@ fn replace_holes(svg: &str, holes: &[crate::drill::DrillHole]) -> String {
         if tag.starts_with("<path") {
             if let Some(path_data) = attribute(tag, "d") {
                 if let Ok(commands) = parse_path_data(&path_data) {
-                    let path = SvgPath { data: path_data.clone(), commands };
+                    let path = SvgPath {
+                        data: path_data.clone(),
+                        commands,
+                    };
                     if let Some(new_d) = path_for_holes(&path, holes) {
-                        let new_tag = tag
-                            .replace(&format!("d=\"{path_data}\""), &format!("d=\"{new_d}\""));
+                        let new_tag =
+                            tag.replace(&format!("d=\"{path_data}\""), &format!("d=\"{new_d}\""));
                         out.push_str(&new_tag);
                         out.push('>');
                         cursor = tag_end;
@@ -468,9 +474,7 @@ fn replace_holes(svg: &str, holes: &[crate::drill::DrillHole]) -> String {
 /// Given a path and a list of drill holes, return a modified `d` attribute
 /// that subtracts the overlapping holes (returns None if nothing changed).
 fn path_for_holes(path: &SvgPath, holes: &[crate::drill::DrillHole]) -> Option<String> {
-    let Some((x0, y0, x1, y1)) = path.bbox() else {
-        return None;
-    };
+    let (x0, y0, x1, y1) = path.bbox()?;
     let mut any_hole = false;
     for hole in holes {
         let hx = hole.x_mm * crate::DOTS_PER_MM;
@@ -527,7 +531,6 @@ fn path_for_holes(path: &SvgPath, holes: &[crate::drill::DrillHole]) -> Option<S
     }
     Some(d)
 }
-
 
 fn fmt_num(value: f64) -> String {
     let value = if value.abs() < 1e-9 { 0.0 } else { value };

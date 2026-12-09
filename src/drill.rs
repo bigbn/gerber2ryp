@@ -46,7 +46,7 @@ fn parse_format(text: &str) -> Format {
                 leading_zero: true,
                 integer_digits: digits
                     .chars()
-                    .nth(0)
+                    .next()
                     .and_then(|ch| ch.to_digit(10))
                     .unwrap_or(4),
                 decimal_digits: digits
@@ -73,13 +73,14 @@ fn parse_field(text: &str, decimals: u32) -> f64 {
     let body = trimmed.strip_prefix('-').unwrap_or(trimmed);
     // Remove the decimal point and trailing zeros, then parse as integer.
     // KiCad format 4.6: 84500000 → 84.500000 mm
-    let digits: String = body
-        .chars()
-        .filter(|c| c.is_ascii_digit())
-        .collect();
+    let digits: String = body.chars().filter(|c| c.is_ascii_digit()).collect();
     let raw: i64 = digits.parse::<i64>().unwrap_or(0);
     let value = raw as f64 / 10_f64.powi(decimals as i32);
-    if negative { -value } else { value }
+    if negative {
+        -value
+    } else {
+        value
+    }
 }
 
 /// Extract drill holes from an Excellon-format file.
@@ -147,9 +148,7 @@ pub fn find_drill_file(dir: &Path) -> Result<std::path::PathBuf> {
             .file_name()
             .and_then(|value| value.to_str())
             .unwrap_or("");
-        if name.contains("-Drill_Drill.")
-            && (name.ends_with(".drl") || name.ends_with(".txt"))
-        {
+        if name.contains("-Drill_Drill.") && (name.ends_with(".drl") || name.ends_with(".txt")) {
             return Ok(path);
         }
     }

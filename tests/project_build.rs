@@ -11,13 +11,13 @@
 //! GNU General Public License for more details.
 
 use base64::Engine;
+use gerber2ryp::drill::DrillHole;
 use gerber2ryp::gerber::board_from_gerber;
 use gerber2ryp::svg::SvgDocument;
 use gerber2ryp::{
     build_project_from_inputs, normalization_matrix, Board, BuildOptions, LayerInput, LayerKind,
     DOTS_PER_MM,
 };
-use gerber2ryp::drill::DrillHole;
 use serde_json::Value;
 use std::fs::File;
 use std::io::Read;

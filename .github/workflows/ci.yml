@@ -11,6 +11,10 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      - name: Configure SHA-256 before checkout
+        run: |
+          mkdir -p "$HOME"
+          echo 'core.haveObjectFormat = sha1 sha256' >> "$HOME/.gitconfig"
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -20,7 +24,9 @@ jobs:
       - name: Format
         run: cargo fmt --all -- --check
       - name: Lint
-        run: cargo clippy --all-targets --locked -- -D warnings
+        run: |
+          cargo build --all-targets --locked
+          cargo clippy --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test --all-targets --locked
       - name: Release build

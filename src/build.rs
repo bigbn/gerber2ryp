@@ -10,13 +10,13 @@
 //! MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 //! GNU General Public License for more details.
 
+use crate::drill::{load_drill_holes, DrillHole};
 use crate::gerber::{board_from_gerber, find_edge_cuts, find_gerber, Board};
 use crate::pcb2gcode::{find_binary, first_gcode_point, run as run_pcb2gcode};
 use crate::project::{
     contour_step, document, engrave_step, geometry_value, layer, source_asset, stock_asset,
     stock_item, workpiece, UidGenerator,
 };
-use crate::drill::{load_drill_holes, DrillHole};
 use crate::svg::{inverted_svg, recolor_svg, SvgDocument};
 use crate::{LayerKind, Matrix3, Result, DOTS_PER_MM};
 use serde_json::Value;
