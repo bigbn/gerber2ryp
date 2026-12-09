@@ -2,9 +2,7 @@
 
 ![100% Vibecoded](https://img.shields.io/badge/100%25-Vibecoded-ff69b4?style=for-the-badge)
 
-> **License:** GPL-2.0-only. See [LICENSE](LICENSE).
 
-Repository: <https://github.com/bigbn/gerber2ryp>
 
 Repository: <https://github.com/bigbn/gerber2ryp>
 
@@ -109,4 +107,4 @@ the resulting JSON and embedded SVG masks. They do **not** require
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+GPL-2.0-only. See [LICENSE](LICENSE).
