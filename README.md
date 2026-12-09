@@ -63,6 +63,10 @@ gerber2ryp ../soundlight soundlight.ryp \
   --pcb2gcode ../pcb2gcode-3.1.0/build/pcb2gcode
 ```
 
+> ⚠️ **Tested pcb2gcode version:** 3.1.0. Other versions may produce
+> slightly different SVG output (different command formats, coordinate
+> rounding, or layer naming) and could require adjustments to the parser.
+
 Options:
 
 | Option | Default | Meaning |
