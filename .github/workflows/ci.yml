@@ -3,6 +3,9 @@ name: CI
 on:
   push:
   pull_request:
+  push:
+    tags:
+      - 'v*'
 
 env:
   CARGO_TERM_COLOR: always
@@ -31,3 +34,28 @@ jobs:
         run: cargo test --all-targets --locked
       - name: Release build
         run: cargo build --release --locked
+
+  publish:
+    needs: check
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure SHA-256 before checkout
+        run: |
+          mkdir -p "$HOME"
+          echo 'core.haveObjectFormat = sha1 sha256' >> "$HOME/.gitconfig"
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Build release binary
+        run: cargo build --release --locked
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: target/release/gerber2ryp
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
